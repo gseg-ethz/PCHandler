@@ -86,9 +86,19 @@ class LasHandler(AbstractIOHandler):
         logger.info(f"Loading LAZ file: {path}")
 
         las = laspy.read(path)
-        header_names = las._points.array.dtype.names
+        # Read through laspy's scaled access so extra bytes carry their VLR scale
+        # and offset, and packed return fields arrive decoded (las[name]).
+        dimension_names = list(las.point_format.dimension_names)
+        fields = []
+        for name in dimension_names:
+            values = las[name]
+            shape = values.shape[1:]
+            fields.append((name, values.dtype, shape) if shape else (name, values.dtype))
+        data = np.empty(las.points.array.shape, dtype=fields)
+        for name in dimension_names:
+            data[name] = las[name]
+        header_names = list(data.dtype.names)
 
-        data = las._points.array
         field_names = cls._validate_field_selection(scalar_fields, header_names, remove_prefix, prefix)
 
         # BUG-08 (D-16): caller wins on numerical_optimization_shift. If the caller

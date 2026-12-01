@@ -46,6 +46,24 @@ class TestLasHandler(BaseLoadSave):
             pcd_w_shift.xyz + pcd_w_shift.numerical_optimization_shift.value, pcd_no_shift.xyz, atol=0.0001
         )
 
+    def test_load_applies_extra_dimension_scale_and_decodes_return_fields(self, tmp_path):
+        header = laspy.LasHeader(point_format=6, version="1.4")
+        las = laspy.LasData(header)
+        las.x = np.array([1.0, 2.0, 3.0])
+        las.y = np.array([4.0, 5.0, 6.0])
+        las.z = np.array([7.0, 8.0, 9.0])
+        las.return_number = np.array([1, 2, 3], dtype=np.uint8)
+        las.number_of_returns = np.array([1, 2, 3], dtype=np.uint8)
+        las.add_extra_dim(laspy.ExtraBytesParams(name="Reflectance", type=np.int16, scales=[0.01], offsets=[0.0]))
+        las["Reflectance"] = np.array([-14.36, 0.0, 1.40], dtype=np.float64)
+        path = tmp_path / "scaled.las"
+        las.write(path)
+
+        pcd = LasHandler.load(path)
+
+        np.testing.assert_allclose(np.asarray(pcd.scalar_fields["reflectance"]), [-14.36, 0.0, 1.40])
+        np.testing.assert_array_equal(np.asarray(pcd.scalar_fields["return_number"]), [1, 2, 3])
+
     def test_intensity_normalisation(self):
         rng = np.random.default_rng(1)
         i = rng.random(100)
